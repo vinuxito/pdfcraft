@@ -5,6 +5,7 @@ use std::sync::Arc;
 
 use crate::support::AppHarness as _;
 use craft::host::{InlineJobs, Picked, ScriptedFiles};
+use egui::accesskit::Role;
 use egui_kittest::Harness;
 use egui_kittest::kittest::Queryable;
 use pdfcraft_engine::ocr::{OcrPage, OcrSettings, PlacedWord};
@@ -45,6 +46,29 @@ fn scan() -> Vec<u8> {
     let id = s.open("text.pdf", None, text, None).unwrap();
     let png = export::Exporter::new(s.get(id).unwrap()).png(0, 150.0).unwrap();
     s.create_from_images(&[("scan.png".into(), png)]).unwrap().to_vec()
+}
+
+#[test]
+fn recognize_text_dialog_keeps_its_action_inside_a_phone_viewport() {
+    let viewport = egui::vec2(412.0, 839.0);
+    let mut h = Harness::builder().with_size(viewport).build_eframe(|cc| {
+        crate::support::install_runtime(&cc.egui_ctx);
+        {
+            let mut app = app_on(Arc::new(ScriptedFiles::new()));
+            app.set_option(&egui::Context::default(), "language", "en").unwrap();
+            app.open_bytes(&egui::Context::default(), "scan.pdf", None, scan()).unwrap();
+            app
+        }
+    });
+    h.run_steps(4);
+    assert!(h.execute("ocr.recognize"));
+    h.run_steps(2);
+
+    let dialog = h.get_by_role_and_label(Role::Dialog, "Recognize Text").rect();
+    let recognize = h.get_by_role_and_label(Role::Button, "Recognize text").rect();
+    assert!(dialog.contains_rect(recognize), "the whole action {recognize:?} should be tappable inside the dialog {dialog:?}");
+    assert!(egui::Rect::from_min_size(egui::Pos2::ZERO, viewport).contains_rect(recognize), "the action should stay on screen: {recognize:?}");
+    h.get_by_label("Current page (1)");
 }
 
 #[test]

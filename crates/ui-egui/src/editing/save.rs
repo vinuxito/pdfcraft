@@ -206,11 +206,8 @@ impl PdfCraftApp {
         self.run_save_step(ctx, step)
     }
 
-    /// The web's save: the document's own file goes to the page or the downloads now; anything else
-    /// is written through the browser's save picker ([`craft::host::Files::save`], the platform's
-    /// BrowserFiles), which falls back to a download, and answers on a later pass
-    /// ([`Self::save_flow_pass`]). Nothing on the page can change behind the app's back, so there is
-    /// no changed-on-disk question.
+    /// Hosted saves go straight to the embedding page. Standalone saves can use the browser's
+    /// picker and answer on a later pass ([`Self::save_flow_pass`]).
     #[cfg(target_arch = "wasm32")]
     fn start_save(
         &mut self,
@@ -229,7 +226,9 @@ impl PdfCraftApp {
             }
             return false;
         }
-        if target == SaveTarget::InPlace
+        let hosted = self.host_dirty.is_some();
+        if !hosted
+            && target == SaveTarget::InPlace
             && let Some(path) = path
         {
             let saved = self.save_doc_to(ctx, id, Path::new(&path), target);
@@ -246,6 +245,28 @@ impl PdfCraftApp {
             return false;
         };
         let file_name = if name.to_ascii_lowercase().ends_with(".pdf") { name } else { format!("{name}.pdf") };
+        if hosted {
+            // The host opened bytes, so there is no local path to adopt after the write.
+            let intent = if target == SaveTarget::InPlace { WriteIntent::Save } else { WriteIntent::SaveAs };
+            let saved = match self.host.files().write(Path::new(&file_name), &bytes, intent) {
+                Ok(to_page) => {
+                    let saved = self.finish_save(ctx, id, bytes, None);
+                    if saved && !to_page {
+                        self.notify_fmt("Downloaded {name}", &[("name", &file_name)]);
+                    }
+                    saved
+                }
+                Err(e) => {
+                    self.notify_fmt("Couldn't save {name}: {e}", &[("name", &file_name), ("e", &e.to_string())]);
+                    false
+                }
+            };
+            let then = if saved { pending.after.take() } else { pending.failed.take() };
+            if let Some(then) = then {
+                then(self, ctx);
+            }
+            return saved;
+        }
         let mut request = PickRequest::save("document").file_name(file_name).suggested_extension("pdf");
         request.filters = vec![FileFilter::new("PDF", &["pdf"])];
         let ticket = self.host.files().save(request, bytes.to_vec());

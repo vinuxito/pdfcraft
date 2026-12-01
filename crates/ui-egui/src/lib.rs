@@ -88,7 +88,6 @@ pub use workflows::js_dialogs::JsDialog;
 pub use workflows::ocr_verify::{OcrVerify, Phase};
 
 mod app;
-pub(crate) mod brand;
 pub(crate) mod colour_picker;
 pub(crate) mod credits_data;
 pub mod fonts;
@@ -522,7 +521,7 @@ pub struct PdfCraftApp {
     pub unlock_prompt: Option<UnlockPrompt>,
     /// Standard, full screen with the menu bar, or full screen.
     pub screen_mode: craft::ui::shell::ScreenMode,
-    /// Reports unsaved work, or an open OCR review, to the embedding page (web, see [`HostDirtyFn`]).
+    /// Present when the web app has an embedding page. Reports unsaved work or an open OCR review.
     pub host_dirty: Option<HostDirtyFn>,
     /// Requests from the operating system, polled at the start of every frame's logic (macOS Apple
     /// events: files opened from the Finder, Open With or the Dock, and quit).

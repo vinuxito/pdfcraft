@@ -7,6 +7,7 @@ use std::sync::Arc;
 use craft::pages::ui::{PageRangeChoices, PageRangeOptions};
 use craft::pages::{PageRange, PageScope};
 use craft::ui::buttons::Button;
+use craft::ui::contract::overlay::{OverlayFit, ViewportShare};
 use craft::ui::contract::{Bind, Show as _, clicked};
 use craft::ui::display::Text;
 use craft::ui::patterns::form_dialogs::{DialogFields, HostedParamDialog, Param, ParamDialog, ParamKind};
@@ -245,6 +246,11 @@ const DPI_CHOICES: [u32; 4] = [600, 300, 150, 72];
 /// The action the Output folder row's Choose… button files.
 const CHOOSE_FOLDER: &str = "output_folder.choose";
 
+/// The OCR form has more rows and a longer accepting action than most dialogs. On a phone the
+/// usual 80% dialog cap clips that action; this cap still leaves an edge around the modal while
+/// giving its footer enough room.
+const OCR_DIALOG_SHARE: ViewportShare = ViewportShare::new(0.96, 0.9);
+
 /// The folder pick for the searchable copies of a multiple-file run and for the dialog's Output folder.
 #[cfg(not(target_arch = "wasm32"))]
 fn output_folder_request() -> craft::host::PickRequest {
@@ -347,7 +353,7 @@ fn draft_from(d: &mut OcrDraft, fields: &DialogFields, count: usize) {
 }
 
 /// The Recognize Text dialog over `fields`, in a document of `count` pages whose current page is
-/// `current` (1-based): the pages, the settings, the skip options and the output folder, with the
+/// `current` (0-based): the pages, the settings, the skip options and the output folder, with the
 /// engine notice under them and OK off while the chosen engine cannot run.
 fn recognize_dialog(fields: &mut DialogFields, count: usize, current: usize) -> ParamDialog<'_> {
     let engine = EngineChoice::parse(fields.text("engine").unwrap_or_default());
@@ -467,6 +473,7 @@ fn recognize_dialog(fields: &mut DialogFields, count: usize, current: usize) -> 
     let mut dialog = ParamDialog::new("ocr.recognize", tl!("Recognize Text"), params)
         .ok_label(Label::from(tl!("Recognize text")))
         .ok_enabled(reason.is_none())
+        .shaped(|dialog| dialog.overlay(|overlay| overlay.fit(OverlayFit::ContentCapped(OCR_DIALOG_SHARE))))
         .values(Bind::bound(fields));
     if let Some(note) = download_notice.or_else(|| reason.clone()) {
         dialog = dialog.footer_note(Label::from(note));
@@ -496,7 +503,7 @@ impl PdfCraftApp {
             return;
         }
         let count = self.session.get(id).map_or(1, |d| d.info.pages.len().max(1));
-        let current = self.views[vi].current() + 1;
+        let current = self.views[vi].current();
         let fields = fields_from(&self.ocr_draft, count);
         let dialog = HostedParamDialog::new(ctx, "ocr.recognize", fields, move |f| recognize_dialog(f, count, current)).held_ok();
         // PLAN: assumed `crate::dialogs::host::open(app: &mut PdfCraftApp, dialog: HostedParamDialog)` from pdf-dialogs-w4.
